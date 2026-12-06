@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>DNVN Coaching – Rollende walnoten blokken</title>
+<script src="./support.js"></script>
+<script src="/_blob/bfb4ccf0b4a50883397be3841f55b1c5" defer></script>
+<script src="/_blob/69fde392374933bdbd7ea32a814834ea" defer></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:"Work Sans";font-style:normal;font-weight:100 900;font-display:swap;src:url(/_blob/c3db464b6bd50b135bf1b58c2466f6fd) format("woff2")}
+@font-face{font-family:"altnotaBrush";src:url(/_blob/2c774cbe662186f28f849059e898de97) format("truetype");font-display:swap}
+@font-face{font-family:"Kaushan Script";src:url(/_blob/d1b75719fa4f0e3b9067f20f60b0481a) format("woff2");font-display:swap}
+@font-face{font-family:"Caveat Brush";src:url(/_blob/840cf74208e3bfa546dd525900034b48) format("woff2");font-display:swap}
+@font-face{font-family:"Water Brush";src:url(/_blob/8cdcf19a23c7798ac53c8eebf1e92b56) format("woff2");font-display:swap}
+@font-face{font-family:"Mrs Saint Delafield";src:url(/_blob/dfc142a3d35f18759d7cd1ecb5c5724f) format("woff2");font-display:swap}
+@font-face{font-family:"Homemade Apple";src:url(/_blob/8ff24c968c58b16adafa29d77ba5247c) format("woff2");font-display:swap}
+@font-face{font-family:"Mansalva";src:url(/_blob/f8620ef2810a84cd426517eb15907aac) format("woff2");font-display:swap}
+body{margin:0}
+</style>
+</helmet>
+<div ref="{{ setBox }}" style="position: {{ boxPos }}; inset: {{ boxInset }}; width: 100%; aspect-ratio: {{ boxAR }}; background-color: #f9f6f0; overflow: hidden; container-type: inline-size">
+<canvas ref="{{ setCanvas }}" onClick="{{ replay }}" role="img" aria-label="Vier walnoten blokken met de letters D, N, V en N worden uit een koker gegooid, rollen uit en komen naast elkaar tot rust als DNVN." style="display: block; width: 100%; height: 100%"></canvas>
+<sc-if value="{{ showWord }}" hint-placeholder-val="{{ true }}">
+<p aria-hidden="true" style="position: absolute; top: 64%; left: 56%; margin: 0; transform: translateX(-50%) rotate(-4deg); font-family: {{ wordFont }}; color: #8a4528; font-size: {{ wordSize }}; line-height: 1.2; letter-spacing: 0.01em; white-space: nowrap; pointer-events: none"><span style="display: inline-block; clip-path: {{ wordClip }}; transition: {{ wordTransition }}">Coaching</span></p>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"stijl":{"editor":"enum","options":["koker","kantelen"],"default":"koker","section":"Beweging"},"worp":{"editor":"enum","options":[1,2,3,4],"default":1,"section":"Beweging"},"handschrift":{"editor":"enum","options":["altnota (huidig)", "Kaushan Script", "Caveat Brush", "Water Brush", "Mrs Saint Delafield", "Homemade Apple", "Mansalva"],"default":"altnota (huidig)","section":"Beweging"},"woord":{"editor":"boolean","default":true,"section":"Beweging"},"tempo":{"editor":"range","min":0.6,"max":1.5,"step":0.05,"default":1,"section":"Beweging"},"onReady":{"editor":null},"$preview":{"width":1440,"height":810}}'>
+const HAND_FONTS = {"altnota (huidig)": ["altnotaBrush", 10.5], "Kaushan Script": ["Kaushan Script", 9.95], "Caveat Brush": ["Caveat Brush", 11.55], "Water Brush": ["Water Brush", 12.76], "Mrs Saint Delafield": ["Mrs Saint Delafield", 15.2], "Homemade Apple": ["Homemade Apple", 7.65], "Mansalva": ["Mansalva", 9.55]};
+class Component extends DCLogic {
+  renderVals() {
+    if (!this._refs) {
+      this._refs = {
+        setBox: (el) => { if (el) { this.box = el; this.tryInit(); } },
+        setCanvas: (el) => { if (el) { this.canvas = el; this.tryInit(); } },
+        replay: () => { if (this.api && !this.props.onReady) this.api.play(); },
+      };
+    }
+    const written = !!(this.state && this.state.written);
+    return {
+      ...this._refs,
+      showWord: !this.props.onReady && this.props.woord !== false,
+      boxPos: this.props.onReady ? 'absolute' : 'relative',
+      boxInset: this.props.onReady ? '0' : 'auto',
+      boxAR: this.props.onReady ? 'auto' : '16 / 9',
+      wordClip: written ? 'inset(-40% -10% -40% -10%)' : 'inset(-40% 105% -40% -10%)',
+      wordFont: "'" + (HAND_FONTS[this.props.handschrift] || HAND_FONTS['altnota (huidig)'])[0] + "', cursive",
+      wordSize: (HAND_FONTS[this.props.handschrift] || HAND_FONTS['altnota (huidig)'])[1] + 'cqw',
+      wordTransition: written ? 'clip-path 1300ms cubic-bezier(.45,.05,.35,1) 250ms' : 'none',
+    };
+  }
+
+  componentDidUpdate() {
+    if (this.onProps) this.onProps();
+  }
+
+  componentWillUnmount() {
+    this.dead = true;
+    if (this.teardown) this.teardown();
+  }
+
+  tryInit() {
+    if (this.started || !this.box || !this.canvas) return;
+    this.started = true;
+    const win = this.canvas.ownerDocument.defaultView;
+    let waited = 0;
+    const wait = () => {
+      if (this.dead) return;
+      if (win.THREE && win.CANNON) { this.build(win).catch((err) => { if (this.props.onReady) this.props.onReady(null); }); return; }
+      waited += 50;
+      if (waited > 8000) { if (this.props.onReady) this.props.onReady(null); return; }
+      win.setTimeout(wait, 50);
+    };
+    wait();
+  }
+
+  async build(win) {
+    const THREE = win.THREE;
+    const doc = win.document;
+    const canvas = this.canvas;
+    const box = this.box;
+    const controlled = typeof this.props.onReady === 'function';
+    try { await doc.fonts.load('600 400px "Work Sans"'); } catch (e) {}
+    if (this.dead) return;
+
+    // ---------- Rolling physics: a cube tipping over its leading edge ----------
+    const simulate = (p, w0, record) => {
+      const kg = 1.5 * p.g / Math.SQRT2, dt = 1 / 480;
+      let k = 0, phi = 0, w = w0, t = 0, rest = false, lastMax = 0;
+      const out = record ? [] : null;
+      while (t < 14) {
+        const a = -kg * Math.cos(Math.PI / 4 + phi) - p.mu * w;
+        w += a * dt; phi += w * dt; t += dt;
+        if (phi >= Math.PI / 2) { k++; phi -= Math.PI / 2; w *= p.c; lastMax = 0; }
+        if (phi > lastMax) lastMax = phi;
+        if (phi <= 0 && w < 0) { phi = 0; w = -w * p.e; if (w < 0.25) { w = 0; rest = true; } }
+        if (record) out.push(k + phi / (Math.PI / 2));
+        if (rest) break;
+      }
+      return { rolls: k, time: t, rock: lastMax, track: out };
+    };
+    const solve = (p) => {
+      const run = (w) => simulate(p, w, false);
+      const minFor = (n) => { let lo = 0, hi = 200; for (let i = 0; i < 44; i++) { const m = (lo + hi) / 2; if (run(m).rolls >= n) hi = m; else lo = m; } return hi; };
+      let lo = minFor(p.N), hi = minFor(p.N + 1) - 1e-6;
+      const want = p.rock * Math.PI / 180;
+      for (let i = 0; i < 44; i++) { const m = (lo + hi) / 2; const r = run(m); if (r.rolls > p.N || r.rock > want) hi = m; else lo = m; }
+      return { w0: lo, ...simulate(p, lo, true) };
+    };
+    // Each block: its own throw, weight, energy loss per tip, and settle.
+    const G = 7;
+    const plan = [
+      { L: 'D', target: -1.65, N: 4, c: 0.52, rock: 11, tl: 0.30, air: 0.75, g: G, mu: 0.30, e: 0.32, lane: 0.16, yaw: 0.10, seed: 11, spin: 0.55, h: 3.2 },
+      { L: 'N', target: -0.55, N: 3, c: 0.43, rock: 5.5, tl: 1.25, air: 0.85, g: G, mu: 0.26, e: 0.38, lane: -0.12, yaw: -0.08, seed: 29, spin: 0.40, h: 3.6 },
+      { L: 'V', target: 0.55, N: 3, c: 0.45, rock: 5.5, tl: 1.95, air: 0.68, g: G, mu: 0.38, e: 0.28, lane: 0.10, yaw: 0.07, seed: 47, spin: 0.62, h: 2.9 },
+      { L: 'N', target: 1.65, N: 2, c: 0.42, rock: 4.5, tl: 2.75, air: 0.80, g: G, mu: 0.30, e: 0.36, lane: -0.14, yaw: -0.11, seed: 83, spin: 0.48, h: 3.4 },
+    ].map((p) => { const s = solve(p); return { ...p, ...s, start: p.target + p.N, done: p.tl + s.time, base: -p.N * Math.PI / 2 }; });
+    const SIM_DT = 1 / 480;
+    const rollTime = Math.max(...plan.map((p) => p.done)) + 0.35;
+    let totalTime = rollTime;
+
+    // ---------- Walnut textures ----------
+    const makeNoise = (seed) => {
+      const perm = new Uint8Array(512);
+      let s = seed * 9301 + 49297;
+      const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+      const p = [...Array(256).keys()];
+      for (let i = 255; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+      for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+      const grad = (h, x, y) => ((h & 1) ? -x : x) + ((h & 2) ? -y : y);
+      const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+      const noise = (x, y) => {
+        const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+        x -= Math.floor(x); y -= Math.floor(y);
+        const u = fade(x), v = fade(y);
+        const a = perm[X] + Y, b = perm[X + 1] + Y;
+        const n00 = grad(perm[a], x, y), n10 = grad(perm[b], x - 1, y), n01 = grad(perm[a + 1], x, y - 1), n11 = grad(perm[b + 1], x - 1, y - 1);
+        return (n00 + u * (n10 - n00) + v * (n01 - n00 + u * (n11 - n10 - n01 + n00))) * 0.7071;
+      };
+      const fbm = (x, y, o) => { let sum = 0, amp = 0.5, f = 1; for (let i = 0; i < o; i++) { sum += amp * noise(x * f, y * f); f *= 2; amp *= 0.5; } return sum; };
+      return { noise, fbm, rnd };
+    };
+    const mix = (a, b, t) => a + (b - a) * t;
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+    const LIGHT = [96, 60, 36], MID = [50, 32, 23], DARK = [30, 19, 14], PURPLE = [48, 34, 32];
+    // Lighter on phones: smaller textures and mesh, same look at phone size.
+    const small = Math.min(win.screen.width || 1440, win.screen.height || 900) < 700 || (box.clientWidth || 1440) < 700;
+    const WOOD_RES = small ? 256 : 512, TEX = small ? 512 : 1024;
+
+    const woodCanvas = (seed, endGrain) => {
+      const { noise, fbm } = makeNoise(seed);
+      const c = doc.createElement('canvas'); c.width = c.height = WOOD_RES;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(WOOD_RES, WOOD_RES);
+      const grain = new Float32Array(WOOD_RES * WOOD_RES);
+      const cx = -0.9 + (seed % 7) * 0.05, cy = 1.35 + (seed % 5) * 0.06;
+      for (let y = 0; y < WOOD_RES; y++) for (let x = 0; x < WOOD_RES; x++) {
+        const u = x / WOOD_RES, v = y / WOOD_RES;
+        let rings, streak, pore;
+        if (endGrain) {
+          const wob = fbm(u * 3, v * 3, 3) * 0.08;
+          const r = Math.hypot(u - cx, v - cy) + wob;
+          rings = r * 22 + fbm(u * 2, v * 2, 2) * 0.8;
+          streak = fbm(u * 8 + seed, v * 8, 3);
+          pore = noise(u * 150, v * 150);
+        } else {
+          const warp = fbm(u * 0.7 + seed, v * 2.2, 3);
+          rings = v * 17 + warp * 2.0 + fbm(u * 0.3, v * 0.9 + seed, 3) * 2.8;
+          streak = fbm(u * 1.1 + seed, v * 38, 4) * 0.7 + fbm(u * 0.4, v * 3 + seed, 3) * 2.1;
+          pore = noise(u * 45 + seed, v * 760);
+        }
+        const f = rings - Math.floor(rings);
+        const late = smooth(0.72, 0.95, f) * (1 - smooth(0.95, 1, f)) * (endGrain ? 0.9 : 0.55);
+        const tone = clamp01(0.5 + streak * 0.9);
+        let r = mix(LIGHT[0], MID[0], tone), g = mix(LIGHT[1], MID[1], tone), b = mix(LIGHT[2], MID[2], tone);
+        r = mix(r, DARK[0], late * 0.75); g = mix(g, DARK[1], late * 0.75); b = mix(b, DARK[2], late * 0.75);
+        const purp = clamp01(fbm(u * 1.5 + 7, v * 1.5, 2) * 1.4);
+        r = mix(r, PURPLE[0], purp * 0.35); g = mix(g, PURPLE[1], purp * 0.35); b = mix(b, PURPLE[2], purp * 0.35);
+        const pr = pore > (endGrain ? 0.42 : 0.5) ? 0.68 : 1;
+        const i = (y * WOOD_RES + x) * 4;
+        img.data[i] = r * pr; img.data[i + 1] = g * pr; img.data[i + 2] = b * pr; img.data[i + 3] = 255;
+        grain[y * WOOD_RES + x] = late * 0.6 + (pr < 1 ? 0.4 : 0);
+      }
+      ctx.putImageData(img, 0, 0);
+      return { canvas: c, grain };
+    };
+
+    const letterLayer = (letter, draw) => {
+      const c = doc.createElement('canvas'); c.width = c.height = TEX;
+      const ctx = c.getContext('2d');
+      ctx.scale(TEX / 1024, TEX / 1024);
+      ctx.font = '600 700px "Work Sans", Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      const m = ctx.measureText(letter);
+      const asc = m.actualBoundingBoxAscent || 460, desc = m.actualBoundingBoxDescent || 0;
+      const y = 512 + (asc - desc) / 2;
+      draw(ctx, y);
+      return c;
+    };
+    const WALL = 16;
+
+    const faceTextures = (letter, wood) => {
+      // Colour: walnut, a light cut wall, and a cream floor with soft occlusion near the walls.
+      const color = doc.createElement('canvas'); color.width = color.height = TEX;
+      const cc = color.getContext('2d');
+      cc.imageSmoothingQuality = 'high';
+      cc.drawImage(wood.canvas, 0, 0, TEX, TEX);
+      const inlay = letterLayer(letter, (ctx, y) => {
+        ctx.lineJoin = 'round';
+        // The cut wall: bare, unlacquered walnut, a touch lighter than the face.
+        ctx.lineWidth = WALL * 2; ctx.strokeStyle = 'rgba(122,80,52,0.35)'; ctx.strokeText(letter, 512, y);
+        const floor = doc.createElement('canvas'); floor.width = floor.height = TEX;
+        const fc = floor.getContext('2d');
+        fc.scale(TEX / 1024, TEX / 1024);
+        fc.font = ctx.font; fc.textAlign = 'center'; fc.textBaseline = 'alphabetic'; fc.lineJoin = 'round';
+        fc.fillStyle = '#dccdb0'; fc.fillText(letter, 512, y);
+        fc.globalCompositeOperation = 'source-atop';
+        for (let i = 30; i >= 2; i -= 2) { fc.lineWidth = i * 2; fc.strokeStyle = 'rgba(80,52,32,' + (0.11 * (1 - i / 32)).toFixed(3) + ')'; fc.strokeText(letter, 512, y); }
+        fc.lineWidth = 5; fc.strokeStyle = 'rgba(52,32,20,0.4)'; fc.strokeText(letter, 512, y);
+        ctx.drawImage(floor, 0, 0, 1024, 1024);
+      });
+      cc.drawImage(inlay, 0, 0);
+      // Height: face = white, cut floor = black, the wall ramps between them.
+      const height = letterLayer(letter, (ctx, y) => {
+        ctx.lineJoin = 'round';
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 1024, 1024);
+        for (let i = WALL; i >= 1; i--) { const v = Math.round(255 * i / WALL); ctx.lineWidth = i * 2; ctx.strokeStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; ctx.strokeText(letter, 512, y); }
+        ctx.fillStyle = '#000'; ctx.fillText(letter, 512, y);
+      });
+      const disp = doc.createElement('canvas'); disp.width = disp.height = TEX;
+      const dc = disp.getContext('2d');
+      dc.drawImage(height, 0, 0);
+      // Normal map from the cut plus fine grain relief; roughness: satin wood, matt cream.
+      const hd = dc.getImageData(0, 0, TEX, TEX).data;
+      const H = new Float32Array(TEX * TEX);
+      const scale = TEX / WOOD_RES;
+      for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
+        const g = wood.grain[Math.floor(y / scale) * WOOD_RES + Math.floor(x / scale)];
+        const h = hd[(y * TEX + x) * 4] / 255;
+        H[y * TEX + x] = h * 6 - g * 0.35 * h;
+      }
+      const normal = doc.createElement('canvas'); normal.width = normal.height = TEX;
+      const nc = normal.getContext('2d');
+      const nImg = nc.createImageData(TEX, TEX);
+      const rough = doc.createElement('canvas'); rough.width = rough.height = TEX;
+      const rc = rough.getContext('2d');
+      const rImg = rc.createImageData(TEX, TEX);
+      for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
+        const l = H[y * TEX + Math.max(0, x - 1)], r = H[y * TEX + Math.min(TEX - 1, x + 1)];
+        const t = H[Math.max(0, y - 1) * TEX + x], b = H[Math.min(TEX - 1, y + 1) * TEX + x];
+        let nx = (l - r) * 0.5, ny = (b - t) * 0.5, nz = 1;
+        const len = Math.hypot(nx, ny, nz); nx /= len; ny /= len; nz /= len;
+        const i = (y * TEX + x) * 4;
+        nImg.data[i] = (nx * 0.5 + 0.5) * 255; nImg.data[i + 1] = (ny * 0.5 + 0.5) * 255; nImg.data[i + 2] = (nz * 0.5 + 0.5) * 255; nImg.data[i + 3] = 255;
+        const h = hd[i] / 255;
+        const g = wood.grain[Math.floor(y / scale) * WOOD_RES + Math.floor(x / scale)];
+        const rv = h > 0.98 ? 120 + g * 60 : 215;
+        rImg.data[i] = rv; rImg.data[i + 1] = rv; rImg.data[i + 2] = rv; rImg.data[i + 3] = 255;
+      }
+      nc.putImageData(nImg, 0, 0);
+      rc.putImageData(rImg, 0, 0);
+      return { color, disp, normal, rough };
+    };
+
+    const tex = (c, srgb) => {
+      const t = new THREE.CanvasTexture(c);
+      if (srgb) t.encoding = THREE.sRGBEncoding;
+      t.anisotropy = 8;
+      return t;
+    };
+
+    // ---------- Rounded, finely divided cube (so the cut can displace) ----------
+    const roundedCube = (segments, radius) => {
+      const geo = new THREE.BoxGeometry(1, 1, 1, segments, segments, segments);
+      const pos = geo.attributes.position, nor = geo.attributes.normal;
+      const inner = 0.5 - radius, v = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        c.set(Math.max(-inner, Math.min(inner, v.x)), Math.max(-inner, Math.min(inner, v.y)), Math.max(-inner, Math.min(inner, v.z)));
+        n.subVectors(v, c);
+        if (n.lengthSq() < 1e-10) n.fromBufferAttribute(nor, i); else n.normalize();
+        v.copy(c).addScaledVector(n, radius);
+        pos.setXYZ(i, v.x, v.y, v.z); nor.setXYZ(i, n.x, n.y, n.z);
+      }
+      return geo;
+    };
+
+    // ---------- Scene ----------
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(22, 16 / 9, 0.1, 100);
+    camera.position.set(0, 1.9, 9.2);
+    camera.lookAt(0, 0.45, 0);
+
+    // Soft studio light for the lacquer to reflect.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    const room = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 30), new THREE.MeshBasicMaterial({ color: 0x8c8178, side: THREE.BackSide }));
+    room.position.y = 6; envScene.add(room);
+    const panel = (w, h, x, y, z, k, rx, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k * 0.95), side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); envScene.add(m); };
+    panel(10, 6, -6, 9, 4, 5, Math.PI / 2.4, 0.3);
+    panel(4, 8, 9, 4, -2, 2.2, 0, -Math.PI / 2.5);
+    panel(12, 3, 0, 2, 12, 1.4, 0, 0);
+    const floorBounce = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0xd9cbb4 }));
+    floorBounce.rotation.x = -Math.PI / 2; envScene.add(floorBounce);
+    scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+
+    scene.add(new THREE.HemisphereLight(0xfff4e6, 0x7a5a44, 0.35));
+    const key = new THREE.DirectionalLight(0xfff1e0, 2.1);
+    key.position.set(-3.5, 7, 5.5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+    key.shadow.camera.left = -7; key.shadow.camera.right = 7; key.shadow.camera.top = 6; key.shadow.camera.bottom = -4;
+    key.shadow.radius = 5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.015;
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xffe6cc, 0.45);
+    fill.position.set(5, 2, 4); scene.add(fill);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.ShadowMaterial({ opacity: 0.24, color: 0x3a2618 }));
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+    const geometry = roundedCube(small ? 64 : 112, 0.07);
+    const blocks = [];
+    for (const p of plan) {
+      const longW = woodCanvas(p.seed, false), endW = woodCanvas(p.seed + 5, true);
+      const mat = (wood, plain) => {
+        const t = faceTextures(plain ? '' : p.L, wood);
+        return new THREE.MeshPhysicalMaterial({
+          map: tex(t.color, true), roughnessMap: tex(t.rough), roughness: 1, metalness: 0,
+          normalMap: tex(t.normal), normalScale: new THREE.Vector2(0.9, 0.9),
+          displacementMap: tex(t.disp), displacementScale: 0.065, displacementBias: -0.065,
+          clearcoat: 0.25, clearcoatRoughness: 0.45, envMapIntensity: 0.9,
+        });
+      };
+      // Letters on the four sides; top and bottom are plain walnut, as on real alphabet blocks.
+      const side = mat(longW), end = mat(endW), plain = mat(longW, true);
+      const mesh = new THREE.Mesh(geometry, [end, end, plain, plain, side, side]);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      const group = new THREE.Group();
+      group.add(mesh); scene.add(group);
+      blocks.push({ p, group, mesh });
+      await new Promise((r) => win.setTimeout(r, 0));
+      if (this.dead) return;
+    }
+
+    // ---------- Pose at a moment ----------
+    const R = Math.SQRT1_2;
+    const pose = (b, t) => {
+      const p = b.p;
+      let x, y, angle, z, yaw;
+      if (t < p.tl - p.air) { b.group.visible = false; return; }
+      b.group.visible = true;
+      if (t < p.tl) {
+        const s = 1 - (p.tl - t) / p.air;
+        x = p.start + 2.2 * (1 - s);
+        y = 0.5 + p.h * (1 - s * s);
+        angle = p.base - p.w0 * p.spin * p.air * (1 - s);
+        z = p.lane; yaw = p.yaw;
+      } else {
+        const i = Math.min(p.track.length - 1, Math.floor((t - p.tl) / SIM_DT));
+        const v = p.track[i];
+        const k = Math.floor(v), phi = (v - k) * Math.PI / 2;
+        const pivot = p.start - k - 0.5;
+        x = pivot + R * Math.cos(Math.PI / 4 + phi);
+        y = R * Math.sin(Math.PI / 4 + phi);
+        angle = p.base + v * Math.PI / 2;
+        const settle = Math.exp(-(t - p.tl) / 0.55);
+        z = p.lane * settle;
+        yaw = p.yaw * settle * Math.cos((t - p.tl) * 5.2);
+      }
+      b.group.position.set(x, y, z);
+      b.group.rotation.set(0, yaw, 0);
+      b.mesh.rotation.set(0, 0, angle);
+    };
+
+    // ---------- Thrown out of a cup (off screen): free 3D physics ----------
+    function throwSim(CANNON, seed, opts) {
+      opts = opts || {};
+      let s = (seed * 2654435761) % 4294967296;
+      const rnd = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+      const range = (a, b) => a + (b - a) * rnd();
+      const G = 22, DT = 1 / 120, REC = 2;
+      const world = new CANNON.World();
+      world.gravity.set(0, -G, 0);
+      world.broadphase = new CANNON.NaiveBroadphase();
+      world.solver.iterations = 20;
+      world.allowSleep = false;
+      const wood = new CANNON.Material('wood');
+      world.addContactMaterial(new CANNON.ContactMaterial(wood, wood, { friction: 0.36, restitution: 0.28 }));
+      const ground = new CANNON.Body({ mass: 0, material: wood });
+      ground.addShape(new CANNON.Plane());
+      ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+      world.addBody(ground);
+      const targetsX = [-1.65, -0.55, 0.55, 1.65];
+      const cup = opts.drop ? { x: 1.2 + range(-0.6, 0.6), y: 7.2 + range(-0.3, 0.5), z: -0.3 + range(-0.3, 0.3) } : { x: 4.4 + range(-0.2, 0.2), y: 2.5 + range(-0.2, 0.3), z: -0.8 + range(-0.3, 0.3) };
+      const throwV = opts.drop ? { x: range(-2.6, -1.2), y: range(-2.5, -0.5), z: range(0.0, 0.5) } : { x: range(-6.2, -4.6), y: range(-0.2, 1.0), z: range(0.1, 0.9) };
+      const bodies = [];
+      for (let i = 0; i < 4; i++) {
+        const b = new CANNON.Body({ mass: 1, material: wood, linearDamping: 0.08, angularDamping: 0.12 });
+        b.addShape(new CANNON.Box(new CANNON.Vec3(0.5, 0.5, 0.5)));
+        b.position.set(cup.x + range(-0.15, 0.15), cup.y + range(-0.2, 0.2), cup.z + range(-0.3, 0.3));
+        const q = new CANNON.Quaternion();
+        q.setFromEuler(range(0, 6.28), range(0, 6.28), range(0, 6.28));
+        b.quaternion.copy(q);
+        b.velocity.set(throwV.x + range(-0.8, 0.8), throwV.y + range(-0.6, 0.6), throwV.z + range(-0.5, 0.5));
+        b.angularVelocity.set(range(-10, 10), range(-6, 6), range(-10, 10));
+        b.spawn = i * (opts.drop ? 0.24 : 0.2) + (i ? range(0.04, 0.16) : 0);
+        b.added = false; b.gain = 0; b.steerFrom = null; b.target = null; b.jitter = range(-2.5, 2.5) * Math.PI / 180;
+        b.zt = range(-0.06, 0.06);
+        bodies.push(b);
+      }
+      const tracks = bodies.map(() => []);
+      const axes = [new CANNON.Vec3(1, 0, 0), new CANNON.Vec3(0, 1, 0), new CANNON.Vec3(0, 0, 1)];
+      let t = 0, step = 0, done = false, endT = 0, maxAbsX = 0, minZ = 9, maxZ = -9, minX = 9;
+      while (t < 9) {
+        for (const b of bodies) if (!b.added && t >= b.spawn) { world.addBody(b); b.added = true; }
+        world.step(DT);
+        t += DT; step++;
+        if (step % REC === 0) bodies.forEach((b, i) => {
+          const p = b.added ? b.position : { x: 99, y: 99, z: 99 };
+          tracks[i].push([p.x, p.y, p.z, b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w]);
+          if (b.added) minX = Math.min(minX, p.x);
+          if (b.added && p.x < 3.6) { maxAbsX = Math.max(maxAbsX, Math.abs(p.x)); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+        });
+        if (t > 1.5 && bodies.every((b) => b.added && b.velocity.length() < 0.03 && b.angularVelocity.length() < 0.05)) { done = true; endT = t; break; }
+      }
+      // Move and turn the whole scene (floor is endless, gravity is vertical) so the blocks' natural resting line
+      // becomes the row in the middle of the frame; only the small leftover per block is blended in.
+      const cx = bodies.reduce((v, b) => v + b.position.x, 0) / 4, cz = bodies.reduce((v, b) => v + b.position.z, 0) / 4;
+      let sxx = 0, sxz = 0, szz = 0;
+      bodies.forEach((b) => { const x = b.position.x - cx, z = b.position.z - cz; sxx += x * x; sxz += x * z; szz += z * z; });
+      let ang = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+      // keep the throw coming from the right
+      const firstX = tracks[0].find((f) => f[1] < 50);
+      if (Math.cos(ang) * (firstX[0] - cx) + Math.sin(ang) * (firstX[2] - cz) < 0) ang += Math.PI;
+      let gridPick = null;
+      if (opts.layout === 'grid') {
+        // Two rows (D N behind, V N in front): find the turn and the letter order closest to where they fell.
+        const G = [[-0.62, -1.1], [0.62, -1.1], [-0.62, 1.1], [0.62, 1.1]];
+        const perms = []; const permute = (arr, l) => { if (l === arr.length) { perms.push(arr.slice()); return; } for (let i = l; i < arr.length; i++) { [arr[l], arr[i]] = [arr[i], arr[l]]; permute(arr, l + 1); [arr[l], arr[i]] = [arr[i], arr[l]]; } }; permute([0, 1, 2, 3], 0);
+        let best = Infinity;
+        for (let d = 0; d < 360; d += 3) {
+          const A = d * Math.PI / 180, c = Math.cos(A), sn = Math.sin(A);
+          const P = bodies.map((b) => { const x = b.position.x - cx, z = b.position.z - cz; return [c * x + sn * z, -sn * x + c * z]; });
+          for (const perm of perms) { let e = 0; for (let i = 0; i < 4; i++) { const g = G[perm[i]]; e += (P[i][0] - g[0]) ** 2 + (P[i][1] - g[1]) ** 2; } if (e < best) { best = e; ang = A; gridPick = { perm, G }; } }
+        }
+      }
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const rotY = new CANNON.Quaternion(); rotY.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), ang);
+      const tq = new CANNON.Quaternion();
+      for (const track of tracks) for (const f of track) {
+        if (f[1] > 50) continue;
+        const x = f[0] - cx, z = f[2] - cz;
+        f[0] = ca * x + sa * z; f[2] = -sa * x + ca * z;
+        tq.set(f[3], f[4], f[5], f[6]); const r = rotY.mult(tq); f[3] = r.x; f[4] = r.y; f[5] = r.z; f[6] = r.w;
+      }
+      bodies.forEach((b) => { const x = b.position.x - cx, z = b.position.z - cz; b.position.set(ca * x + sa * z, b.position.y, -sa * x + ca * z); b.quaternion = rotY.mult(b.quaternion); });
+      maxAbsX = 0; minZ = 9; maxZ = -9; minX = 9; let entryVisible = false;
+      for (const track of tracks) for (const f of track) { if (f[1] > 50) continue; minX = Math.min(minX, f[0]); minZ = Math.min(minZ, f[2]); maxZ = Math.max(maxZ, f[2]); maxAbsX = Math.max(maxAbsX, Math.abs(f[0])); }
+      for (const track of tracks) { const f = track.find((g) => g[1] < 50); if (f[0] < 3.4 && f[1] < 2.4) entryVisible = true; }
+      let letters = [], targets, targetsZ = null;
+      if (gridPick) {
+        letters = gridPick.perm.slice();
+        targets = gridPick.G.map((g) => g[0]); targetsZ = gridPick.G.map((g) => g[1]);
+      } else {
+        const order = bodies.map((b, i) => i).sort((i, j) => bodies[i].position.x - bodies[j].position.x);
+        order.forEach((bi, k) => { letters[bi] = k; });
+        const xs = order.map((i) => bodies[i].position.x);
+        const spacing = opts.spacing || Math.max(1.08, Math.min(1.22, (xs[3] - xs[0]) / 3));
+        targets = [-1.5, -0.5, 0.5, 1.5].map((k) => k * spacing);
+      }
+      const tmp = new CANNON.Vec3();
+      const corrections = bodies.map((b, i) => {
+        let best = -1, bestAxis = 0;
+        axes.forEach((a, k) => { b.quaternion.vmult(a, tmp); const d = Math.abs(tmp.y); if (d > best) { best = d; bestAxis = k; } });
+        b.quaternion.vmult(axes[(bestAxis + 1) % 3], tmp);
+        const th = Math.atan2(-tmp.z, tmp.x), q = Math.PI / 2;
+        const yawErr = th - Math.round(th / q) * q - b.jitter;
+        return { dx: targets[letters[i]] - b.position.x, dz: (targetsZ ? targetsZ[letters[i]] : b.zt) - b.position.z, dyaw: -yawErr, flat: best };
+      });
+      // Final pose including the yaw correction, used to pick the cube symmetry.
+      bodies.forEach((b, i) => { const qy = new CANNON.Quaternion(); qy.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), corrections[i].dyaw); b.quaternion = qy.mult(b.quaternion); });
+      // cube-symmetry that turns each block's final pose upright with the letter face front
+      const syms = bodies.map((b) => {
+        const inv = b.quaternion.inverse();
+        const m = [axes[0], axes[1], axes[2]].map((a) => { const r = new CANNON.Vec3(); inv.vmult(a, r); return [r.x, r.y, r.z]; });
+        const snap = m.map((col) => { const i = [0, 1, 2].reduce((bi, k) => Math.abs(col[k]) > Math.abs(col[bi]) ? k : bi, 0); const o = [0, 0, 0]; o[i] = Math.sign(col[i]); return o; });
+        // snap holds images of x,y,z axes (columns) of the rotation matrix
+        const M = [[snap[0][0], snap[1][0], snap[2][0]], [snap[0][1], snap[1][1], snap[2][1]], [snap[0][2], snap[1][2], snap[2][2]]];
+        const tr = M[0][0] + M[1][1] + M[2][2];
+        let w, x, y, z;
+        if (tr > 0) { const S = Math.sqrt(tr + 1) * 2; w = 0.25 * S; x = (M[2][1] - M[1][2]) / S; y = (M[0][2] - M[2][0]) / S; z = (M[1][0] - M[0][1]) / S; }
+        else if (M[0][0] > M[1][1] && M[0][0] > M[2][2]) { const S = Math.sqrt(1 + M[0][0] - M[1][1] - M[2][2]) * 2; w = (M[2][1] - M[1][2]) / S; x = 0.25 * S; y = (M[0][1] + M[1][0]) / S; z = (M[0][2] + M[2][0]) / S; }
+        else if (M[1][1] > M[2][2]) { const S = Math.sqrt(1 + M[1][1] - M[0][0] - M[2][2]) * 2; w = (M[0][2] - M[2][0]) / S; x = (M[0][1] + M[1][0]) / S; y = 0.25 * S; z = (M[1][2] + M[2][1]) / S; }
+        else { const S = Math.sqrt(1 + M[2][2] - M[0][0] - M[1][1]) * 2; w = (M[1][0] - M[0][1]) / S; x = (M[0][2] + M[2][0]) / S; y = (M[1][2] + M[2][1]) / S; z = 0.25 * S; }
+        return [x, y, z, w];
+      });
+      return { tracks, syms, letters, corrections, rowWidth: targetsZ ? 2.24 : (targets[3] - targets[0] + 1), done, duration: (done ? endT : t), frameDt: DT * REC, spread: { maxAbsX, minZ, maxZ, minX, entryVisible }, finals: bodies.map((b) => [b.position.x, b.position.y, b.position.z]) };
+    }
+    
+    
+    const THROWS = [27, 437, 304, 478];
+    const THROWS_DROP = [152, 439, 15, 420];
+    let layout = 'line', cupRowWidth = 4.4;
+    let cup = null;
+    const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qy = new THREE.Quaternion(), qs = new THREE.Quaternion();
+    const Y = new THREE.Vector3(0, 1, 0);
+    const setupCup = () => {
+      const worp = Math.max(1, Math.min(THROWS.length, Math.round(Number(this.props.worp) || 1)));
+      const r = layout === 'portrait' ? throwSim(win.CANNON, THROWS_DROP[worp - 1], { drop: true }) : throwSim(win.CANNON, THROWS[worp - 1]);
+      cupRowWidth = r.rowWidth;
+      const bodies = r.tracks.map((track, i) => {
+        // How far along its path and its spin each moment is: the leftover offset to the row is spread over both.
+        const dist = [0], rot = [0];
+        for (let f = 1; f < track.length; f++) {
+          const a = track[f - 1], b = track[f];
+          const live = a[1] < 50 && b[1] < 50;
+          dist.push(dist[f - 1] + (live ? Math.hypot(b[0] - a[0], b[2] - a[2]) : 0));
+          qa.set(a[3], a[4], a[5], a[6]); qb.set(b[3], b[4], b[5], b[6]);
+          rot.push(rot[f - 1] + (live ? qa.angleTo(qb) : 0));
+        }
+        const D = dist[dist.length - 1] || 1, Rt = rot[rot.length - 1] || 1;
+        return { track, dist: dist.map((d) => d / D), rot: rot.map((v) => v / Rt), fix: r.corrections[i], sym: new THREE.Quaternion(...r.syms[i]), slot: r.letters[i] };
+      });
+      cup = { bodies, dt: r.frameDt, frames: r.tracks[0].length };
+      totalTime = r.duration + 0.4;
+    };
+    const poseCup = (t) => {
+      const fr = Math.max(0, Math.min(cup.frames - 1.001, t / cup.dt));
+      const f0 = Math.floor(fr), u = fr - f0;
+      for (const body of cup.bodies) {
+        const b = blocks[body.slot];
+        const a = body.track[f0], c = body.track[f0 + 1];
+        if (a[1] > 50) { b.group.visible = false; continue; }
+        b.group.visible = true;
+        const wd = body.dist[f0] + (body.dist[f0 + 1] - body.dist[f0]) * u;
+        const wr = body.rot[f0] + (body.rot[f0 + 1] - body.rot[f0]) * u;
+        b.group.position.set(a[0] + (c[0] - a[0]) * u + body.fix.dx * wd, a[1] + (c[1] - a[1]) * u, a[2] + (c[2] - a[2]) * u + body.fix.dz * wd);
+        qa.set(a[3], a[4], a[5], a[6]); qb.set(c[3], c[4], c[5], c[6]); qa.slerp(qb, u);
+        qy.setFromAxisAngle(Y, body.fix.dyaw * wr);
+        qs.copy(qy).multiply(qa).multiply(body.sym);
+        b.group.quaternion.copy(qs);
+        b.mesh.rotation.set(0, 0, 0);
+      }
+    };
+    const style = () => (this.props.stijl === 'kantelen' ? 'kantelen' : 'koker');
+    let activeStyle = null;
+    const setupMotion = () => {
+      activeStyle = style();
+      const w = box.clientWidth || 1440, h = box.clientHeight || 810;
+      layout = w / h < 0.85 ? 'portrait' : 'line';
+      if (activeStyle === 'koker') setupCup(); else { cup = null; totalTime = rollTime; }
+    };
+    setupMotion();
+
+    // ---------- Camera: frames the row (landscape) or the two rows (portrait) ----------
+    const placeCamera = () => {
+      const a = camera.aspect;
+      if (a < 0.85) {
+        // Portrait: keep the one row DNVN (reading order stays clear) and let it fill the width.
+        camera.fov = 30;
+        const rowW = activeStyle === 'koker' ? cupRowWidth : 4.3;
+        const T = new THREE.Vector3(0, -0.55, 0), dir = new THREE.Vector3(0, 2.4, 8.75).normalize();
+        const d = (rowW / 2 + 0.3) / (Math.tan(15 * Math.PI / 180) * a);
+        camera.position.copy(T).addScaledVector(dir, d); camera.lookAt(T);
+      } else {
+        camera.fov = 22;
+        const T = new THREE.Vector3(0, 0.45, 0), dir = new THREE.Vector3(0, 1.45, 8.75).normalize();
+        const d = Math.max(9.31, 2.8 / (Math.tan(11 * Math.PI / 180) * a));
+        camera.position.copy(T).addScaledVector(dir, d); camera.lookAt(T);
+      }
+      camera.updateProjectionMatrix();
+    };
+
+    // ---------- Sizing ----------
+    const resize = () => {
+      const w = box.clientWidth || 1440, h = box.clientHeight || 810;
+      renderer.setPixelRatio(Math.min(win.devicePixelRatio || 1, small ? 1.75 : 2));
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      placeCamera();
+      const want = w / h < 0.85 ? 'portrait' : 'line';
+      if (want !== layout && activeStyle) { setupMotion(); placeCamera(); }
+      render();
+    };
+    const ro = new win.ResizeObserver(resize);
+    ro.observe(box);
+
+    // ---------- Playback ----------
+    const tempo = () => Math.max(0.4, Math.min(2, Number(this.props.tempo) || 1));
+    let t = 0, playing = false, last = 0, raf = 0, endFns = [], startFns = [], ended = false, holdTimer = 0;
+    const render = () => { if (cup) poseCup(t); else for (const b of blocks) { b.group.quaternion.identity(); pose(b, t); } renderer.render(scene, camera); };
+    const frame = (now) => {
+      raf = 0;
+      if (!playing) return;
+      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+      last = now;
+      t += dt * tempo();
+      render();
+      if (t >= totalTime && !ended) {
+        ended = true; playing = false;
+        endFns.forEach((fn) => fn());
+        if (!controlled) { if (!this.dead) this.setState({ written: true }); holdTimer = win.setTimeout(() => api.play(), 3600); }
+        return;
+      }
+      raf = win.requestAnimationFrame(frame);
+    };
+    const corners = [-0.5, 0.5].flatMap((a) => [-0.5, 0.5].flatMap((b) => [-0.5, 0.5].map((c) => new THREE.Vector3(a, b, c))));
+    const self = this;
+    const api = {
+      play() {
+        win.clearTimeout(holdTimer);
+        t = 0; ended = false; playing = true; last = win.performance.now();
+        if (!controlled && !self.dead) self.setState({ written: false });
+        startFns.forEach((fn) => fn());
+        if (!raf) raf = win.requestAnimationFrame(frame);
+      },
+      finish() { win.clearTimeout(holdTimer); playing = false; t = totalTime; ended = true; render(); },
+      stop() { win.clearTimeout(holdTimer); playing = false; },
+      seek(s) { win.clearTimeout(holdTimer); playing = false; t = s; render(); },
+      get duration() { return totalTime; },
+      get tempo() { return tempo(); },
+      onStart(fn) { startFns.push(fn); },
+      onEnd(fn) { endFns.push(fn); },
+      progress() {
+        if (cup) { const v = clamp01(t / (totalTime - 0.4)); return 1 - Math.pow(1 - v, 1.6); }
+        let sum = 0;
+        for (const p of plan) sum += clamp01((t - (p.tl - p.air)) / (p.done - (p.tl - p.air)));
+        const v = sum / plan.length;
+        return 1 - Math.pow(1 - v, 1.6);
+      },
+      bounds() {
+        let x0 = 1, x1 = -1, y0 = 1, y1 = -1, any = false;
+        const v = new THREE.Vector3();
+        for (const b of blocks) {
+          if (!b.group.visible) continue;
+          b.mesh.updateMatrixWorld(true);
+          for (const c of corners) {
+            v.copy(c).applyMatrix4(b.mesh.matrixWorld).project(camera);
+            x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); any = true;
+          }
+        }
+        if (!any) return null;
+        const pct = (n) => Math.max(0, Math.min(100, n * 50));
+        return [pct(1 - y1) - 4, pct(1 - x1) - 3, pct(1 + y0) - 4, pct(1 + x0) - 3].map((n) => Math.max(0, n).toFixed(2) + '%');
+      },
+    };
+    this.teardown = () => {
+      playing = false; win.cancelAnimationFrame(raf); win.clearTimeout(holdTimer); ro.disconnect();
+      renderer.dispose(); pmrem.dispose(); geometry.dispose();
+    };
+    this.api = api;
+    this.onProps = () => { if (style() !== activeStyle || this.props.worp !== this.lastWorp) { this.lastWorp = this.props.worp; setupMotion(); placeCamera(); if (controlled) render(); else api.play(); } };
+    this.lastWorp = this.props.worp;
+    resize();
+    if (controlled) { render(); this.props.onReady(api); }
+    else api.play();
+  }
+}
+
+</script>
+</body>
+</html>
